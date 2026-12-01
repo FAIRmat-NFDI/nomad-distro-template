@@ -96,8 +96,8 @@ This section covers the minimal steps for getting an Oasis running locally. Note
     Alternatively you can create the `.env` and a `.env.north` files manually, At a minimum, you should add a secure secret for the API to `.env`:
 
     ```
-    NOMAD_SERVICES_API_SECRET='***'
-    NOMAD_NORTH_HUB_SERVICE_API_TOKEN='***'
+    NOMAD__SERVICES__API_SECRET='***'
+    NOMAD__NORTH__HUB_SERVICE_API_TOKEN='***'
     ```
 
     If you want to use the NORTH (NOMAD Remote Tools Hub) you also need to add the following variables to the `.env.north` file:
@@ -106,7 +106,7 @@ This section covers the minimal steps for getting an Oasis running locally. Note
     SERVICE_API_TOKEN='***'
     JUPYTERHUB_CRYPT_KEY='***'
     ```
-    The `SERVICE_API_TOKEN` and `NOMAD_NORTH_HUB_SERVICE_API_TOKEN` should be the same and will be used for authentication between the NORTH and the NOMAD API.
+    The `SERVICE_API_TOKEN` and `NOMAD__NORTH__HUB_SERVICE_API_TOKEN` should be the same and will be used for authentication between the NORTH and the NOMAD API.
 
     Note: The keys should be at least 64 characters long that can be generated with: `openssl rand -hex 32`
 
@@ -152,7 +152,7 @@ With no overrides, it retains the Docker socket and ports 80/443.
 | `HTTP_PORT` | `80` | Published HTTP port |
 | `HTTPS_PORT` | `443` | Published HTTPS port; TLS still requires the configuration below |
 | `NOMAD_USERNS_MODE` | Empty (runtime default) | User namespace mode for app and all NOMAD workers |
-| `NOMAD_SERVICES_API_PORT` | Value of `HTTP_PORT` | Public API port, which can differ when using an external reverse proxy |
+| `NOMAD__SERVICES__API_PORT` | Value of `HTTP_PORT` | Public API port, which can differ when using an external reverse proxy |
 | `NORTH_OAUTH_CALLBACK_URL` | `http://localhost/backend/north/hub/oauth_callback` | Public NORTH login callback |
 
 For local HTTP access on port 8080 with rootless Podman, add these settings to

@@ -15,11 +15,12 @@ x-images:
 
 # Common environment variables shared across NOMAD app and internal/cpu/gpu workers
 x-nomad-environment: &nomad-environment
-  NOMAD_ELASTIC_HOST: ${NOMAD_ELASTIC_HOST:-elastic}
-  NOMAD_ELASTIC_VERSION: ${NOMAD_ELASTIC_VERSION:-9}
-  NOMAD_MONGO_HOST: ${NOMAD_MONGO_HOST:-mongo}
-  NOMAD_TEMPORAL_HOST: ${NOMAD_TEMPORAL_HOST:-temporal}
-  NOMAD_SERVICES_API_PORT: ${NOMAD_SERVICES_API_PORT:-${HTTP_PORT:-80}}
+  # Fall back to the old names for existing .env files.
+  NOMAD__ELASTIC__HOST: ${NOMAD__ELASTIC__HOST:-${NOMAD_ELASTIC_HOST:-elastic}}
+  NOMAD__ELASTIC__VERSION: ${NOMAD__ELASTIC__VERSION:-${NOMAD_ELASTIC_VERSION:-9}}
+  NOMAD__MONGO__HOST: ${NOMAD__MONGO__HOST:-${NOMAD_MONGO_HOST:-mongo}}
+  NOMAD__TEMPORAL__HOST: ${NOMAD__TEMPORAL__HOST:-${NOMAD_TEMPORAL_HOST:-temporal}}
+  NOMAD__SERVICES__API_PORT: ${NOMAD__SERVICES__API_PORT:-${NOMAD_SERVICES_API_PORT:-${HTTP_PORT:-80}}}
 
 # Base configuration shared across NOMAD app and internal/cpu/gpu workers
 x-nomad-base: &nomad-base
@@ -256,8 +257,8 @@ services:
     environment:
       <<: *nomad-environment
       NOMAD_SERVICE: nomad_oasis_app
-      NOMAD_FS_EXTERNAL_WORKING_DIRECTORY: "$PWD"
-      NOMAD_NORTH_HUB_HOST: north
+      NOMAD__FS__EXTERNAL_WORKING_DIRECTORY: "$PWD"
+      NOMAD__NORTH__HUB_HOST: north
     command: python -m nomad.cli admin run app --with-gui --gunicorn --host 0.0.0.0 --workers 2
     healthcheck:
       test:
