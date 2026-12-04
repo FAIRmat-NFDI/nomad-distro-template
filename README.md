@@ -138,6 +138,65 @@ This section covers the minimal steps for getting an Oasis running locally. Note
 
 You can find more details on setting up and maintaining an Oasis in the NOMAD docs here: [https://nomad-lab.eu/prod/v1/staging/docs/howto/oasis/configure.html](https://nomad-lab.eu/prod/v1/staging/docs/howto/oasis/configure.html)
 
+### Running with rootless Docker or rootless Podman
+
+<details>
+<summary>Show setup instructions</summary>
+
+The same `docker-compose.yaml` accepts runtime settings from `.env` or the shell.
+With no overrides, it retains the Docker socket and ports 80/443.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Host socket mounted into NORTH |
+| `HTTP_PORT` | `80` | Published HTTP port |
+| `HTTPS_PORT` | `443` | Published HTTPS port; TLS still requires the configuration below |
+| `NOMAD_USERNS_MODE` | Empty (runtime default) | User namespace mode for app and all NOMAD workers |
+| `NOMAD_SERVICES_API_PORT` | Value of `HTTP_PORT` | Public API port, which can differ when using an external reverse proxy |
+| `NORTH_OAUTH_CALLBACK_URL` | `http://localhost/backend/north/hub/oauth_callback` | Public NORTH login callback |
+
+For local HTTP access on port 8080 with rootless Podman, add these settings to
+the `.env` file created above:
+
+```dotenv
+HTTP_PORT=8080
+HTTPS_PORT=8443
+NOMAD_USERNS_MODE=keep-id:uid=1000,gid=1000
+NORTH_OAUTH_CALLBACK_URL=http://localhost:8080/backend/north/hub/oauth_callback
+```
+
+On Linux, enable the user API socket and select it before starting Compose:
+
+```sh
+systemctl --user enable --now podman.socket
+export DOCKER_SOCKET="$XDG_RUNTIME_DIR/podman/podman.sock"
+podman compose up -d
+```
+
+**Note:** If you're using podman-compose, v1.6 or higher is required to support nested interpolation syntax used in this docker-compose file.
+
+The bind-mounted `.volumes/fs` directory must be writable by the user running
+Podman. The Docker-specific `sudo chown -R 1000 .volumes` step above is not the
+ownership rule for this mode: `keep-id` maps the invoking user to container UID
+1000. On SELinux hosts, bind mounts and socket access also require appropriate
+label configuration; see the [Podman socket documentation](https://docs.podman.io/en/latest/markdown/podman-system-service.1.html).
+
+For rootless Docker, leave `NOMAD_USERNS_MODE` unset and select
+`$XDG_RUNTIME_DIR/docker.sock`. Its bind-mount ownership needs separate
+preparation because container UID 1000 maps to a subordinate host UID; see
+[Docker UID mapping](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/).
+
+The optional `cpu_worker` and `gpu_worker` services remain commented out. When
+enabled, both inherit the namespace setting and filesystem mount from
+`x-nomad-base`. GPU device access must also be configured for the selected runtime;
+the included NVIDIA reservation is the Docker configuration.
+
+When changing the public hostname or enabling HTTPS, update the NOMAD public
+API settings and `NORTH_OAUTH_CALLBACK_URL` together. For a nonstandard HTTPS
+port, also update the HTTP-to-HTTPS redirect in `configs/nginx_https.conf`,
+which otherwise targets port 443.
+
+</details>
 
 ### Steps before entering production
 
@@ -267,6 +326,24 @@ Any pushes to the main branch of this repository, such as when [adding a plugin]
 2. Customize the previously generated `.env.north` file with the correct values for your Keycloak instance.
 
 Please see the [Jupyter image](#the-jupyter-image) section below for more information on the jupyter NORTH image being generated in this repository.
+
+NORTH and its tool containers use `nomad_oasis_north_network`. The NOMAD app and
+Nginx are on both networks so notebooks can use the NOMAD API and Nginx can proxy
+tool sessions. Elasticsearch, MongoDB, Temporal, and the workers use the backend
+network only.
+
+When upgrading an Oasis where NORTH tools still share `nomad_oasis_network` with
+the backend, follow these steps to move tool sessions to `nomad_oasis_north_network`.
+
+1. Ask users to save their changes in the tool's `work` folder and move any files
+   they want to keep from other container-local folders into `work`. NORTH mounts
+   `work` from the host, so saved files there will be available after relaunch.
+2. Stop the running NORTH tool servers in JupyterHub before applying the updated
+   Compose file. DockerSpawner removes each tool container when it stops and
+   creates a new container on `nomad_oasis_north_network` at the next launch.
+3. After the update, check that `nomad_oasis_network` has no leftover NORTH tool
+   containers. Launch a fresh notebook, verify that a NOMAD API request succeeds,
+   and confirm that the notebook cannot connect directly to Elasticsearch or MongoDB.
 
 
 ### For an existing Oasis
@@ -604,6 +681,12 @@ Ideally all workflows should be triggered automatically but you might need to ru
 Sometimes there are significant changes in these distribution templates, and you will be required to take additional action upon updating to a newer version.
 
 For detailed migration instructions, please refer to the [NOMAD Oasis Migration Guide](https://docs.nomad-lab.eu/howto/oasis/migrate.html).
+
+For the migration from NOMAD 1.4.3 to 2.0, `docker-compose.es7.yaml` provides a temporary
+Elasticsearch 7 service alongside the Elasticsearch 9 service in `docker-compose.yaml`.
+Use both files only during direct index migration, following the
+[NOMAD 2.0 migration guide](https://docs.nomad-lab.eu/howto/oasis/migrate/v2.0.html).
+Rebuilding the search index from MongoDB and archive files does not require this overlay.
 
 ## FAQ/Trouble shooting
 
