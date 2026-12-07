@@ -22,10 +22,10 @@ HUB_SERVICE_API_TOKEN=$(openssl rand -hex 32)
 
 # Create the .env file and check for errors
 if ! cat > "$ENV_FILE" << EOF
-NOMAD_SERVICES_API_SECRET='$(openssl rand -hex 32)'
+NOMAD__SERVICES__API_SECRET='$(openssl rand -hex 32)'
 
 # API token for nomad services to communicate with the hub, can be generated with: openssl rand -hex 32
-NOMAD_NORTH_HUB_SERVICE_API_TOKEN='$HUB_SERVICE_API_TOKEN'
+NOMAD__NORTH__HUB_SERVICE_API_TOKEN='$HUB_SERVICE_API_TOKEN'
 EOF
 then
     echo "Error: Failed to write to $ENV_FILE" >&2
