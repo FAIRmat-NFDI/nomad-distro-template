@@ -1,0 +1,142 @@
+name: Release
+
+# Pushing a vX.Y.Z tag on main releases the distribution:
+#   verify  -> the tag is a release tag on main and uv.lock matches pyproject.toml.
+#              In the template repository itself, nomad-lab and nomad-gui must
+#              also be pinned to ==X.Y.Z.
+#   images  -> docker-publish.yml: plugin tests, then builds and pushes
+#              ghcr.io/<repository>:vX.Y.Z and ghcr.io/<repository>/jupyter:vX.Y.Z
+#              (plus "latest"), then tests the images
+#   release -> creates the GitHub release vX.Y.Z, once everything is published
+# Every job can be re-run: images are pushed again, an existing release is kept.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+env:
+  UV_VERSION: 0.9
+  PYTHON_VERSION: 3.12
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag is a vX.Y.Z tag on main
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not a vX.Y.Z release tag"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on main"
+            exit 1
+          fi
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # The template is released together with NOMAD and ships exactly that
+      # version. Distributions created from the template have their own versions.
+      - name: Check that nomad-lab and nomad-gui are pinned to the release
+        if: github.repository == 'FAIRmat-NFDI/nomad-distro-template'
+        shell: python
+        run: |
+          import os, re, sys, tomllib
+
+          version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+          requirements = list(project.get("dependencies", []))
+          for extra in project.get("optional-dependencies", {}).values():
+              requirements += extra
+
+          found, wrong = set(), []
+          for requirement in requirements:
+              match = re.match(r"\s*(nomad-lab|nomad-gui)\s*(\[[^\]]*\])?\s*(.*)", requirement)
+              if not match:
+                  continue
+              found.add(match[1])
+              if match[3].strip() != f"=={version}":
+                  wrong.append(requirement)
+
+          for name in sorted({"nomad-lab", "nomad-gui"} - found):
+              print(f"::error::pyproject.toml does not require {name}")
+          for requirement in wrong:
+              print(f"::error::pyproject.toml requires '{requirement}', expected =={version}")
+          if wrong or found != {"nomad-lab", "nomad-gui"}:
+              sys.exit(1)
+
+      # The images install from uv.lock, so it has to match the tagged pyproject.toml.
+      - name: Check that uv.lock is up to date
+        run: uv lock --check
+
+  images:
+    name: Images
+    needs: verify
+    uses: ./.github/workflows/docker-publish.yml
+    # docker-publish.yml asks for these; a called workflow gets at most what the caller grants.
+    permissions:
+      contents: write
+      packages: write
+      attestations: write
+      id-token: write
+
+  release:
+    name: GitHub release
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            exit 0
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "## Images"
+            echo
+            echo "- \`${image}:${TAG}\`"
+            echo "- \`${image}/jupyter:${TAG}\`"
+            echo
+            echo "## NOMAD"
+            echo
+            python3 - <<'EOF'
+          import tomllib
+          lock = tomllib.load(open("uv.lock", "rb"))
+          for package in lock["package"]:
+              if package["name"] in ("nomad-lab", "nomad-gui"):
+                  print(f"- `{package['name']}` {package['version']}")
+          EOF
+            echo
+          } > notes.md
+          cat notes.md
+          # The generated notes (merged PRs since the last release) are appended.
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file notes.md --generate-notes

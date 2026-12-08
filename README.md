@@ -658,6 +658,7 @@ Most likely this will result in some merge conflicts which will need to be resol
 ```sh
 git checkout --theirs Dockerfile
 git checkout --theirs .github/workflows/docker-publish.yml
+git checkout --theirs .github/workflows/release.yml
 ```
 
 The lock file merge conflicts can be resolved to use your versions instead of the template repository resolution.
