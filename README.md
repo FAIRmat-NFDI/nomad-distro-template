@@ -643,6 +643,23 @@ To enable NOMAD Actions, you need to decide whether you need a CPU worker, a GPU
 
     If necessary, adjust the deployment resources (e.g., CPU, memory, replicas) for the enabled worker service(s) in the `docker-compose.yaml` file to match your server's capacity.
 
+## Releasing the distribution
+
+Every push to `main` or `develop` publishes images tagged with the branch name. To
+publish a release, push a tag `vX.Y.Z` on a commit on `main`:
+
+```sh
+git tag -a v1.0.0 -m v1.0.0 origin/main
+git push origin v1.0.0
+```
+
+This runs [release.yml](.github/workflows/release.yml). It checks that the tag is on
+`main` and that `uv.lock` is up to date, runs the plugin tests, publishes
+`ghcr.io/{{ image_name }}:v1.0.0` and `ghcr.io/{{ image_name }}/jupyter:v1.0.0`
+(and moves `latest` to them), tests the images and creates a GitHub release with the
+image names and the NOMAD versions. It is safe to re-run: the images are pushed again
+and an existing release is left as it is.
+
 ## Updating the distribution from the template
 
 In order to update an existing distribution with any potential changes in the template you can add a new `git remote` for the template and merge with that one while allowing for unrelated histories:
@@ -658,6 +675,7 @@ Most likely this will result in some merge conflicts which will need to be resol
 ```sh
 git checkout --theirs Dockerfile
 git checkout --theirs .github/workflows/docker-publish.yml
+git checkout --theirs .github/workflows/release.yml
 ```
 
 The lock file merge conflicts can be resolved to use your versions instead of the template repository resolution.
